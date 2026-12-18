@@ -6,6 +6,7 @@ export interface CameraHudPanelProps {
   sourceMode: 'webcam' | 'simulator';
   videoRef: React.RefObject<HTMLVideoElement>;
   cameraError: string | null;
+  onDismissCameraError?: () => void;
   selectedSimVowel: VowelId | null;
   isSimHolding: boolean;
   onToggleSource: (source: 'webcam' | 'simulator') => void;
@@ -27,6 +28,7 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
   sourceMode,
   videoRef,
   cameraError,
+  onDismissCameraError,
   selectedSimVowel,
   isSimHolding,
   onToggleSource,
@@ -37,11 +39,38 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
 }) => {
   const overlayRef = useRef<HTMLCanvasElement | null>(null);
 
+  // Ensure iOS Safari recognizes inline playback attribute
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    videoEl.setAttribute('playsinline', 'true');
+    videoEl.setAttribute('webkit-playsinline', 'true');
+    videoEl.muted = true;
+  }, [videoRef]);
+
   useEffect(() => {
     const canvas = overlayRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
+    // Sync overlay canvas backing dimensions with live video aspect ratio
+    // so portrait mobile streams never stretch landmarks.
+    const videoEl = videoRef.current;
+    if (
+      sourceMode === 'webcam' &&
+      videoEl &&
+      videoEl.videoWidth > 0 &&
+      videoEl.videoHeight > 0
+    ) {
+      if (canvas.width !== videoEl.videoWidth || canvas.height !== videoEl.videoHeight) {
+        canvas.width = videoEl.videoWidth;
+        canvas.height = videoEl.videoHeight;
+      }
+    } else if (canvas.width !== 320 || canvas.height !== 240) {
+      canvas.width = 320;
+      canvas.height = 240;
+    }
 
     const w = canvas.width;
     const h = canvas.height;
@@ -218,12 +247,31 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
           )}
         </div>
 
-        {cameraError && sourceMode === 'webcam' && (
+        {cameraError && (
           <div
             className="cfs-badge cfs-badge-warn"
-            style={{ whiteSpace: 'normal', borderRadius: 'var(--cfs-radius-sm)', padding: '5px 8px' }}
+            style={{
+              whiteSpace: 'normal',
+              borderRadius: 'var(--cfs-radius-sm)',
+              padding: '5px 8px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+            }}
           >
-            {cameraError}
+            <span style={{ flex: '1 1 auto', lineHeight: 1.35 }}>{cameraError}</span>
+            {onDismissCameraError && (
+              <button
+                type="button"
+                className="cfs-btn cfs-btn-sm"
+                style={{ padding: '1px 6px', fontSize: '0.6rem', flexShrink: 0 }}
+                onClick={onDismissCameraError}
+                aria-label="Cerrar aviso de camara"
+              >
+                X
+              </button>
+            )}
           </div>
         )}
 

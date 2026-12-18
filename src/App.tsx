@@ -16,6 +16,7 @@ import { ChimeraEngine, VOICE_PRESET_OPTIONS } from './audio';
 import { MusicalBrain } from './music';
 import {
   GeoSupDecoder,
+  isMobileUserAgent,
   ReferenceCentroid,
   ReferenceProjectionPoint,
   VirtualFaceSimulator,
@@ -204,10 +205,12 @@ export const App: React.FC = () => {
     await engine.init(wasmUrl);
     engine.applySettings(settingsRef.current);
 
-    if (engine.getStatus() === 'ready') {
+    if (engine.getStatus() === 'ready' && !engine.isFallbackMode()) {
       setAudioEngineLabel('CHIMERA WASM ACTIVO');
-    } else {
+    } else if (engine.isFallbackMode()) {
       setAudioEngineLabel('AUDIO FALLBACK');
+    } else {
+      setAudioEngineLabel('AUDIO STANDBY');
     }
 
     const midi = brainRef.current?.midi;
@@ -223,32 +226,82 @@ export const App: React.FC = () => {
     setIsStarting(true);
     setLaunchError(null);
     setCameraError(null);
-    try {
-      await initAudioAndMidi();
-      setLaunched(true);
-      setSourceMode('webcam');
-      sourceModeRef.current = 'webcam';
 
-      // Wait one tick so video element mounts in DOM
-      requestAnimationFrame(async () => {
-        const videoEl = videoRef.current;
-        if (!videoEl) return;
-        try {
-          await webcamRef.current?.start(videoEl);
-          setCameraError(null);
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : 'Camara no disponible.';
-          setCameraError(`${msg} — Usando simulador.`);
-          setSourceMode('simulator');
-          sourceModeRef.current = 'simulator';
-        }
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setLaunchError(`No se pudo iniciar el motor de audio: ${msg}`);
-    } finally {
+    const isMobile = isMobileUserAgent();
+
+    // 1. Grab camera stream IMMEDIATELY inside the tap gesture (before any wasm fetch)
+    const streamPromise = (async (): Promise<{
+      stream: MediaStream | null;
+      error: string | null;
+    }> => {
+      if (!navigator.mediaDevices?.getUserMedia) {
+        return { stream: null, error: 'API de camara no disponible en este navegador.' };
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: isMobile ? 480 : 640 },
+            height: { ideal: isMobile ? 360 : 480 },
+            facingMode: 'user',
+          },
+          audio: false,
+        });
+        return { stream, error: null };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Camara no disponible.';
+        return { stream: null, error: `Camara denegada o no disponible: ${msg}` };
+      }
+    })();
+
+    // 2. Unlock audio + start WASM/fallback in parallel (never blocks camera/UI)
+    const audioPromise = initAudioAndMidi().catch(() => {
+      setAudioEngineLabel('MODO VISUAL');
+    });
+
+    const { stream: preAcquiredStream, error: cameraAcquireError } = await streamPromise;
+    void audioPromise;
+
+    setLaunched(true);
+
+    if (!preAcquiredStream) {
+      setSourceMode('simulator');
+      sourceModeRef.current = 'simulator';
+      setCameraError(`${cameraAcquireError ?? 'Camara no disponible.'} Usando simulador.`);
       setIsStarting(false);
+      return;
     }
+
+    setSourceMode('webcam');
+    sourceModeRef.current = 'webcam';
+
+    // Wait for <video> element to mount in DOM, then attach the pre-acquired stream
+    const streamToAttach: MediaStream = preAcquiredStream;
+    requestAnimationFrame(async () => {
+      const videoEl = videoRef.current;
+      if (!videoEl) {
+        streamToAttach.getTracks().forEach((t) => t.stop());
+        setCameraError('No se pudo montar el elemento de video. Usando simulador.');
+        setSourceMode('simulator');
+        sourceModeRef.current = 'simulator';
+        setIsStarting(false);
+        return;
+      }
+      try {
+        await webcamRef.current?.start(videoEl, {
+          stream: streamToAttach,
+          baseUrl: import.meta.env.BASE_URL,
+        });
+        setCameraError(null);
+      } catch (err) {
+        streamToAttach.getTracks().forEach((t) => t.stop());
+        const msg = err instanceof Error ? err.message : 'Error al iniciar tracker facial.';
+        setCameraError(`${msg} — Usando simulador.`);
+        setSourceMode('simulator');
+        sourceModeRef.current = 'simulator';
+      } finally {
+        setIsStarting(false);
+      }
+    });
   }, [initAudioAndMidi]);
 
   const handleStartDemo = useCallback(async () => {
@@ -282,7 +335,7 @@ export const App: React.FC = () => {
     const videoEl = videoRef.current;
     if (!videoEl) return;
     try {
-      await webcamRef.current?.start(videoEl);
+      await webcamRef.current?.start(videoEl, { baseUrl: import.meta.env.BASE_URL });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Camara no disponible.';
       setCameraError(`${msg} — Usando simulador.`);
@@ -429,148 +482,152 @@ export const App: React.FC = () => {
     let rafId = 0;
 
     const tick = (nowMs: number) => {
-      const prevMs = lastFrameTimeRef.current || nowMs - 16.67;
-      const dtSec = Math.max(0.001, Math.min(0.1, (nowMs - prevMs) / 1000));
-      lastFrameTimeRef.current = nowMs;
+      try {
+        const prevMs = lastFrameTimeRef.current || nowMs - 16.67;
+        const dtSec = Math.max(0.001, Math.min(0.1, (nowMs - prevMs) / 1000));
+        lastFrameTimeRef.current = nowMs;
 
-      const curSettings = settingsRef.current;
-      const decoder = decoderRef.current;
-      const brain = brainRef.current!;
-      const chimera = chimeraRef.current!;
+        const curSettings = settingsRef.current;
+        const decoder = decoderRef.current;
+        const brain = brainRef.current!;
+        const chimera = chimeraRef.current!;
 
-      let facialFrame: FacialFrameState;
+        let facialFrame: FacialFrameState;
 
-      if (sourceModeRef.current === 'webcam' && webcamRef.current?.isActive()) {
-        const cam = webcamRef.current.detectFrame(nowMs);
-        if (cam) {
-          let topVowel: VowelOrRest = '---';
+        if (sourceModeRef.current === 'webcam' && webcamRef.current?.isActive()) {
+          const cam = webcamRef.current.detectFrame(nowMs);
+          if (cam) {
+            let topVowel: VowelOrRest = '---';
+            let vowels: Record<VowelId, number> = { A: 0, E: 0, I: 0, O: 0, U: 0 };
+            let confidence = 0;
+            let isArticulating = cam.kinematicNormS > 1.2;
+            let latent4d: [number, number, number, number] = [0, 0, 0, 0];
+
+            if (decoder) {
+              const dec = decoder.pushStreamingSample(cam.channels6, nowMs, 0.28);
+              topVowel = dec.topVowel;
+              vowels = dec.vowels;
+              confidence = dec.confidence;
+              isArticulating = dec.isArticulating;
+              latent4d = dec.latent4d;
+            }
+
+            facialFrame = {
+              timestampMs: cam.timestampMs,
+              detected: cam.detected,
+              source: 'webcam',
+              vowels,
+              topVowel,
+              confidence,
+              isArticulating,
+              kinematicNormS: cam.kinematicNormS,
+              channels6: cam.channels6,
+              latent4d,
+              headPose: cam.headPose,
+              jawOpen: cam.jawOpen,
+              lipRoundness: cam.lipRoundness,
+              smileWidth: cam.smileWidth,
+              eyebrowLift: cam.eyebrowLift,
+              calibrated: cam.calibrated,
+              fps: cam.fps,
+              landmarks2d: cam.landmarks2d,
+            };
+            lastCamFrameRef.current = facialFrame;
+          } else {
+            facialFrame = lastCamFrameRef.current;
+          }
+        } else {
+          const sim = simulatorRef.current!.step(nowMs);
+          let topVowel: VowelOrRest = sim.targetVowel;
           let vowels: Record<VowelId, number> = { A: 0, E: 0, I: 0, O: 0, U: 0 };
-          let confidence = 0;
-          let isArticulating = cam.kinematicNormS > 1.2;
+          let confidence = sim.targetVowel === '---' ? 0 : 0.96;
+          let isArticulating = sim.targetVowel !== '---';
           let latent4d: [number, number, number, number] = [0, 0, 0, 0];
 
           if (decoder) {
-            const dec = decoder.pushStreamingSample(cam.channels6, nowMs, 0.28);
-            topVowel = dec.topVowel;
-            vowels = dec.vowels;
-            confidence = dec.confidence;
-            isArticulating = dec.isArticulating;
-            latent4d = dec.latent4d;
+            const dec = decoder.pushStreamingSample(sim.channels6, nowMs, 0.35);
+            if (sim.targetVowel !== '---') {
+              topVowel = dec.topVowel !== '---' ? dec.topVowel : sim.targetVowel;
+              vowels = dec.vowels;
+              confidence = Math.max(dec.confidence, 0.72);
+              isArticulating = true;
+              latent4d = dec.latent4d;
+            } else {
+              topVowel = '---';
+              vowels = dec.vowels;
+              confidence = dec.confidence;
+              isArticulating = false;
+              latent4d = dec.latent4d;
+            }
+          } else if (sim.targetVowel !== '---') {
+            vowels[sim.targetVowel] = 0.95;
           }
 
           facialFrame = {
-            timestampMs: cam.timestampMs,
-            detected: cam.detected,
-            source: 'webcam',
+            timestampMs: sim.timestampMs,
+            detected: sim.detected,
+            source: 'simulator',
             vowels,
             topVowel,
             confidence,
             isArticulating,
-            kinematicNormS: cam.kinematicNormS,
-            channels6: cam.channels6,
+            kinematicNormS: sim.kinematicNormS,
+            channels6: sim.channels6,
             latent4d,
-            headPose: cam.headPose,
-            jawOpen: cam.jawOpen,
-            lipRoundness: cam.lipRoundness,
-            smileWidth: cam.smileWidth,
-            eyebrowLift: cam.eyebrowLift,
-            calibrated: cam.calibrated,
-            fps: cam.fps,
-            landmarks2d: cam.landmarks2d,
+            headPose: sim.headPose,
+            jawOpen: sim.jawOpen,
+            lipRoundness: sim.lipRoundness,
+            smileWidth: sim.smileWidth,
+            eyebrowLift: sim.eyebrowLift,
+            calibrated: sim.calibrated,
+            fps: sim.fps,
           };
-          lastCamFrameRef.current = facialFrame;
-        } else {
-          facialFrame = lastCamFrameRef.current;
-        }
-      } else {
-        const sim = simulatorRef.current!.step(nowMs);
-        let topVowel: VowelOrRest = sim.targetVowel;
-        let vowels: Record<VowelId, number> = { A: 0, E: 0, I: 0, O: 0, U: 0 };
-        let confidence = sim.targetVowel === '---' ? 0 : 0.96;
-        let isArticulating = sim.targetVowel !== '---';
-        let latent4d: [number, number, number, number] = [0, 0, 0, 0];
-
-        if (decoder) {
-          const dec = decoder.pushStreamingSample(sim.channels6, nowMs, 0.35);
-          if (sim.targetVowel !== '---') {
-            topVowel = dec.topVowel !== '---' ? dec.topVowel : sim.targetVowel;
-            vowels = dec.vowels;
-            confidence = Math.max(dec.confidence, 0.72);
-            isArticulating = true;
-            latent4d = dec.latent4d;
-          } else {
-            topVowel = '---';
-            vowels = dec.vowels;
-            confidence = dec.confidence;
-            isArticulating = false;
-            latent4d = dec.latent4d;
-          }
-        } else if (sim.targetVowel !== '---') {
-          vowels[sim.targetVowel] = 0.95;
         }
 
-        facialFrame = {
-          timestampMs: sim.timestampMs,
-          detected: sim.detected,
-          source: 'simulator',
-          vowels,
-          topVowel,
-          confidence,
-          isArticulating,
-          kinematicNormS: sim.kinematicNormS,
-          channels6: sim.channels6,
-          latent4d,
-          headPose: sim.headPose,
-          jawOpen: sim.jawOpen,
-          lipRoundness: sim.lipRoundness,
-          smileWidth: sim.smileWidth,
-          eyebrowLift: sim.eyebrowLift,
-          calibrated: sim.calibrated,
-          fps: sim.fps,
-        };
-      }
+        // MusicalBrain resolves pitch, Hold-Climb, Theremin, MIDI, Autotune, vibrato
+        const musicOut = brain.step(
+          facialFrame,
+          curSettings,
+          dtSec,
+          manualVowelRef.current,
+          manualHoldRef.current || manualTractRef.current !== null,
+        );
 
-      // MusicalBrain resolves pitch, Hold-Climb, Theremin, MIDI, Autotune, vibrato
-      const musicOut = brain.step(
-        facialFrame,
-        curSettings,
-        dtSec,
-        manualVowelRef.current,
-        manualHoldRef.current || manualTractRef.current !== null,
-      );
+        // Update Chimera physical vocal synth + get TractVisualState
+        const vowelWeights: Record<VowelId, number> = { ...facialFrame.vowels };
+        if (manualVowelRef.current && manualVowelRef.current !== '---') {
+          const mv = manualVowelRef.current;
+          vowelWeights.A = mv === 'A' ? 0.94 : vowelWeights.A * 0.15;
+          vowelWeights.E = mv === 'E' ? 0.94 : vowelWeights.E * 0.15;
+          vowelWeights.I = mv === 'I' ? 0.94 : vowelWeights.I * 0.15;
+          vowelWeights.O = mv === 'O' ? 0.94 : vowelWeights.O * 0.15;
+          vowelWeights.U = mv === 'U' ? 0.94 : vowelWeights.U * 0.15;
+        }
 
-      // Update Chimera physical vocal synth + get TractVisualState
-      const vowelWeights: Record<VowelId, number> = { ...facialFrame.vowels };
-      if (manualVowelRef.current && manualVowelRef.current !== '---') {
-        const mv = manualVowelRef.current;
-        vowelWeights.A = mv === 'A' ? 0.94 : vowelWeights.A * 0.15;
-        vowelWeights.E = mv === 'E' ? 0.94 : vowelWeights.E * 0.15;
-        vowelWeights.I = mv === 'I' ? 0.94 : vowelWeights.I * 0.15;
-        vowelWeights.O = mv === 'O' ? 0.94 : vowelWeights.O * 0.15;
-        vowelWeights.U = mv === 'U' ? 0.94 : vowelWeights.U * 0.15;
-      }
+        const nextTract = chimera.updateControlFrame({
+          vowelWeights,
+          activeVowel: musicOut.activeVowel,
+          jawOpen: facialFrame.jawOpen,
+          lipRoundness: facialFrame.lipRoundness,
+          smileWidth: facialFrame.smileWidth,
+          glottisFreqHz: musicOut.glottisFreqHz,
+          voicing: musicOut.voicing,
+          gate: musicOut.gate,
+          targetMidiNote: musicOut.targetMidiNote,
+          quantizedNoteName: musicOut.quantizedNoteName,
+          climbProgress: musicOut.climbProgress,
+          vibratoDepthCents: musicOut.vibratoDepthCents,
+          manualOverride: manualTractRef.current,
+        });
 
-      const nextTract = chimera.updateControlFrame({
-        vowelWeights,
-        activeVowel: musicOut.activeVowel,
-        jawOpen: facialFrame.jawOpen,
-        lipRoundness: facialFrame.lipRoundness,
-        smileWidth: facialFrame.smileWidth,
-        glottisFreqHz: musicOut.glottisFreqHz,
-        voicing: musicOut.voicing,
-        gate: musicOut.gate,
-        targetMidiNote: musicOut.targetMidiNote,
-        quantizedNoteName: musicOut.quantizedNoteName,
-        climbProgress: musicOut.climbProgress,
-        vibratoDepthCents: musicOut.vibratoDepthCents,
-        manualOverride: manualTractRef.current,
-      });
-
-      // Sync React state at ~30 Hz for smooth HUD telemetry without overloading reconciliation
-      if (nowMs - lastUiSyncRef.current >= 32) {
-        lastUiSyncRef.current = nowMs;
-        setFrameState(facialFrame);
-        setTractState(nextTract);
+        // Sync React state at ~30 Hz for smooth HUD telemetry without overloading reconciliation
+        if (nowMs - lastUiSyncRef.current >= 32) {
+          lastUiSyncRef.current = nowMs;
+          setFrameState(facialFrame);
+          setTractState(nextTract);
+        }
+      } catch (err) {
+        console.warn('[CosmicFaceSinger RAF tick recovered]', err);
       }
 
       rafId = requestAnimationFrame(tick);
@@ -613,6 +670,7 @@ export const App: React.FC = () => {
             sourceMode={sourceMode}
             videoRef={videoRef}
             cameraError={cameraError}
+            onDismissCameraError={() => setCameraError(null)}
             selectedSimVowel={selectedSimVowel}
             isSimHolding={isSimHolding}
             onToggleSource={handleToggleSource}

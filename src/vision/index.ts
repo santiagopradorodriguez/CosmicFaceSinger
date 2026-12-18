@@ -34,7 +34,12 @@ export {
   type ReferenceProjectionsData,
   type DecodedWindowResult,
 } from './geoSupDecoder';
-export { WebcamFaceTracker, type WebcamLandmarkFrame } from './webcamTracker';
+export {
+  WebcamFaceTracker,
+  isMobileUserAgent,
+  type WebcamLandmarkFrame,
+  type WebcamStartOptions,
+} from './webcamTracker';
 export {
   VirtualFaceSimulator,
   VIRTUAL_VOWEL_PROFILES,

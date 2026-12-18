@@ -3,6 +3,9 @@
  * Loaded via Blob URL so it works identically under Vite dev, production preview,
  * GitHub Pages subpath (/CosmicFaceSinger/), and local desktop HTTP servers
  * without requiring SharedArrayBuffer or COOP/COEP headers.
+ *
+ * Accepts either `processorOptions.wasmBytes` (ArrayBuffer, safe on iOS Safari
+ * where cloning WebAssembly.Module throws DataCloneError) or `processorOptions.module`.
  */
 export function getChimeraWorkletSource(): string {
   return `
@@ -16,7 +19,6 @@ const SOURCE_KEYS = [
   "vibratoDepth", "vibratoRate", "drift", "voiced", "brightness"
 ];
 const TELE_HEADER = 16;
-const TELE_LABELS = 4 * 25;
 
 function utf8Encode(s) {
   const out = [];
@@ -48,33 +50,65 @@ class ChimeraFaceProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super();
     this.failed = false;
+    this.ready = false;
     this.telemetryOn = true;
     this.blocks = 0;
     this.load = 0;
     this.creature = null;
+    this.pendingMessages = [];
 
-    const mod = options && options.processorOptions && options.processorOptions.module;
-    if (!mod) {
-      this.fail("Missing WebAssembly module");
-      return;
-    }
-    try {
-      this.x = new WebAssembly.Instance(mod, {}).exports;
-      this.h = this.x.engine_new(sampleRate);
-      this.postReady();
-    } catch (err) {
-      this.fail(err);
-      return;
-    }
-
+    const po = (options && options.processorOptions) || {};
     this.port.onmessage = (e) => {
       if (this.failed) return;
+      if (!this.ready) {
+        if (this.pendingMessages.length < 32) {
+          this.pendingMessages.push(e.data);
+        }
+        return;
+      }
       try {
         this.handle(e.data);
       } catch (err) {
         this.fail(err);
       }
     };
+
+    if (po.wasmBytes) {
+      // iOS Safari safe: instantiate directly from cloned ArrayBuffer
+      WebAssembly.instantiate(po.wasmBytes, {})
+        .then((res) => {
+          this.finishInit(res.instance.exports);
+        })
+        .catch((err) => {
+          this.fail(err);
+        });
+    } else if (po.module) {
+      try {
+        const inst = new WebAssembly.Instance(po.module, {});
+        this.finishInit(inst.exports);
+      } catch (err) {
+        this.fail(err);
+      }
+    } else {
+      this.fail("Missing WebAssembly module or bytes");
+    }
+  }
+
+  finishInit(exports) {
+    if (this.failed) return;
+    try {
+      this.x = exports;
+      this.h = this.x.engine_new(sampleRate);
+      this.ready = true;
+      const queued = this.pendingMessages;
+      this.pendingMessages = [];
+      for (let i = 0; i < queued.length; i++) {
+        this.handle(queued[i]);
+      }
+      this.postReady();
+    } catch (err) {
+      this.fail(err);
+    }
   }
 
   get mem() {
@@ -84,6 +118,7 @@ class ChimeraFaceProcessor extends AudioWorkletProcessor {
   fail(err) {
     if (this.failed) return;
     this.failed = true;
+    this.ready = false;
     this.port.postMessage({ type: "error", message: String(err) });
   }
 
@@ -241,7 +276,7 @@ class ChimeraFaceProcessor extends AudioWorkletProcessor {
     const out = outputs[0];
     if (!out || out.length === 0) return true;
     const ch0 = out[0];
-    if (this.failed) {
+    if (this.failed || !this.ready) {
       for (let c = 0; c < out.length; c++) out[c].fill(0);
       return true;
     }
@@ -259,7 +294,8 @@ class ChimeraFaceProcessor extends AudioWorkletProcessor {
     const budget = (ch0.length / sampleRate) * 1000;
     this.load += 0.05 * (dt / budget - this.load);
 
-    if (this.telemetryOn && !this.failed && (++this.blocks % 6 === 0)) {
+    // Every 10 render quanta (~26-37 Hz) to keep mobile GC pressure low
+    if (this.telemetryOn && !this.failed && (++this.blocks % 10 === 0)) {
       try {
         const msg = this.creature ? this.readCreatureTelemetry() : this.readHumanTelemetry();
         if (msg) this.port.postMessage(msg);

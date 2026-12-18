@@ -13,6 +13,8 @@ body,
   padding: 0;
   width: 100%;
   height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
   background-color: var(--cfs-bg-void);
   color: var(--cfs-text-primary);
   font-family: var(--cfs-font-ui);
@@ -74,7 +76,8 @@ body::before {
   z-index: var(--cfs-z-base);
   display: grid;
   grid-template-rows: var(--cfs-topbar-h) minmax(0, 1fr) var(--cfs-dock-h);
-  width: 100vw;
+  width: 100%;
+  max-width: 100%;
   height: 100dvh;
   padding: var(--cfs-gap-sm);
   gap: var(--cfs-gap-sm);
@@ -735,6 +738,9 @@ body::before {
   align-items: center;
   justify-content: center;
   padding: 20px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   background:
     radial-gradient(circle at 50% 40%, rgba(16, 28, 64, 0.88), rgba(5, 7, 17, 0.96) 72%);
   backdrop-filter: blur(18px);
@@ -743,6 +749,7 @@ body::before {
 
 .cfs-launch-card {
   width: min(640px, 100%);
+  margin: auto;
   padding: 28px 32px;
   border-radius: var(--cfs-radius-lg);
   background: rgba(11, 17, 36, 0.9);
@@ -933,8 +940,13 @@ body::before {
 
 /* Tablet / Narrow Viewport Fallback */
 @media (max-width: 980px) {
-  body {
-    overflow: auto;
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 
   .cfs-app {
@@ -958,8 +970,228 @@ body::before {
     overflow: visible;
   }
 
+  .cfs-col-scroll {
+    overflow: visible;
+    padding-right: 0;
+  }
+
+  .cfs-panel-hero .cfs-canvas-host {
+    min-height: 300px;
+    height: 340px;
+  }
+
+  .cfs-canvas-host {
+    min-height: 220px;
+    height: 240px;
+  }
+
   .cfs-dock {
     min-height: 132px;
+  }
+}
+
+/* Mobile Portrait Phone Layout (e.g. 360x640, 390x844) */
+@media (max-width: 640px) {
+  html,
+  body,
+  #root {
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cfs-app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 100dvh;
+    padding: 6px;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .cfs-overlay {
+    padding: 12px;
+    align-items: flex-start;
+  }
+
+  .cfs-launch-card {
+    margin: auto 0;
+    padding: 20px 16px;
+    gap: 14px;
+    border-radius: var(--cfs-radius-md);
+  }
+
+  .cfs-launch-actions {
+    flex-direction: column;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .cfs-launch-actions .cfs-btn {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 0.74rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .cfs-topbar {
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+  }
+
+  .cfs-brand {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .cfs-brand-title {
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+  }
+
+  .cfs-topbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    gap: 5px;
+  }
+
+  .cfs-segmented {
+    display: flex;
+    flex: 1 1 100%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .cfs-seg-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 4px;
+    font-size: 0.56rem;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .cfs-topbar .cfs-seg-btn {
+    font-size: 0.56rem;
+    padding: 6px 4px;
+  }
+
+  .cfs-topbar .cfs-select,
+  .cfs-select {
+    min-width: 0;
+    flex: 1 1 90px;
+    max-width: none;
+    width: auto;
+    padding: 6px 8px;
+    font-size: 0.68rem;
+  }
+
+  .cfs-topbar .cfs-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 8px;
+    font-size: 0.66rem;
+  }
+
+  .cfs-main-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+    max-width: 100%;
+    overflow: visible;
+  }
+
+  .cfs-col {
+    width: 100%;
+    max-width: 100%;
+    gap: 8px;
+    overflow: visible;
+  }
+
+  .cfs-panel {
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+  }
+
+  .cfs-panel-hero .cfs-canvas-host {
+    min-height: 270px;
+    height: 300px;
+  }
+
+  .cfs-canvas-host {
+    min-height: 210px;
+    height: 220px;
+  }
+
+  .cfs-cam-viewport {
+    max-height: 240px;
+    width: 100%;
+  }
+
+  .cfs-vowel-pads {
+    gap: 4px;
+  }
+
+  .cfs-vowel-pad {
+    padding: 9px 0;
+    font-size: 0.82rem;
+  }
+
+  .cfs-dock {
+    width: 100%;
+    max-width: 100%;
+    padding: 8px;
+    gap: 6px;
+    min-height: 138px;
+    overflow: hidden;
+  }
+
+  .cfs-dock-head {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .cfs-keyboard {
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    width: 100%;
+    min-width: 100%;
+    max-width: 100%;
+    min-height: 82px;
+  }
+
+  .cfs-key-white {
+    min-width: 22px;
+    font-size: 0.52rem;
+  }
+
+  .cfs-key-black {
+    font-size: 0.48rem;
+  }
+
+  .cfs-drawer {
+    width: 100vw;
+    max-width: 100%;
   }
 }
 
