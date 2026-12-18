@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="45%" r="55%">
+      <stop offset="0%" stop-color="#14224A" />
+      <stop offset="100%" stop-color="#050711" />
+    </radialGradient>
+    <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00D4FF" />
+      <stop offset="50%" stop-color="#66FCF1" />
+      <stop offset="100%" stop-color="#B44CFF" />
+    </linearGradient>
+    <linearGradient id="waveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF3355" />
+      <stop offset="50%" stop-color="#66FCF1" />
+      <stop offset="100%" stop-color="#22FF88" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bgGlow)" />
+  <circle cx="32" cy="32" r="24" stroke="url(#ringGrad)" stroke-width="2" stroke-opacity="0.85" />
+  <circle cx="32" cy="32" r="18" stroke="#66FCF1" stroke-width="0.9" stroke-opacity="0.35" stroke-dasharray="3 3" />
+  <path d="M12 33 C17 33, 19 21, 24 21 C29 21, 29 44, 34 44 C39 44, 40 24, 45 24 C49 24, 50 33, 53 33" stroke="url(#waveGrad)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="32" cy="14" r="2.2" fill="#FFB820" />
+  <circle cx="48" cy="41" r="1.8" fill="#00D4FF" />
+  <circle cx="16" cy="41" r="1.8" fill="#FF3355" />
+</svg>

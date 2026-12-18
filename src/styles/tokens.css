@@ -1,0 +1,83 @@
+/* Cosmic Face Singer - Design Tokens */
+
+:root {
+  /* Cosmic Surfaces */
+  --cfs-bg-void: #050711;
+  --cfs-bg-deep: #070b19;
+  --cfs-bg-nebula: #101736;
+  --cfs-panel-bg: rgba(11, 17, 36, 0.85);
+  --cfs-panel-bg-elevated: rgba(16, 25, 52, 0.90);
+  --cfs-panel-bg-solid: #0b1124;
+  --cfs-well-bg: rgba(4, 6, 14, 0.92);
+
+  /* Borders & Glows */
+  --cfs-border-subtle: rgba(102, 252, 241, 0.16);
+  --cfs-border-strong: rgba(102, 252, 241, 0.44);
+  --cfs-border-dim: rgba(156, 176, 209, 0.14);
+  --cfs-glow-cyan: 0 0 18px rgba(102, 252, 241, 0.24);
+  --cfs-glow-panel: 0 8px 32px rgba(2, 4, 12, 0.65);
+
+  /* Typography */
+  --cfs-font-display: 'Orbitron', 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --cfs-font-ui: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --cfs-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Text Hierarchy */
+  --cfs-text-primary: #ebf4ff;
+  --cfs-text-secondary: #9cb0d1;
+  --cfs-text-muted: #667899;
+  --cfs-text-inverse: #050711;
+
+  /* Accents & Status */
+  --cfs-accent: #66fcf1;
+  --cfs-accent-soft: rgba(102, 252, 241, 0.14);
+  --cfs-danger: #ff3355;
+  --cfs-danger-soft: rgba(255, 51, 85, 0.18);
+  --cfs-ok: #22ff88;
+  --cfs-ok-soft: rgba(34, 255, 136, 0.15);
+  --cfs-warn: #ffb820;
+  --cfs-warn-soft: rgba(255, 184, 32, 0.16);
+
+  /* Canonical Nandu Cyber-Neon Vowel Colors */
+  --cfs-vowel-A: #ff3355;
+  --cfs-vowel-A-rgb: 255, 51, 85;
+  --cfs-vowel-E: #00d4ff;
+  --cfs-vowel-E-rgb: 0, 212, 255;
+  --cfs-vowel-I: #22ff88;
+  --cfs-vowel-I-rgb: 34, 255, 136;
+  --cfs-vowel-O: #b44cff;
+  --cfs-vowel-O-rgb: 180, 76, 255;
+  --cfs-vowel-U: #ffb820;
+  --cfs-vowel-U-rgb: 255, 184, 32;
+  --cfs-vowel-rest: #66fcf1;
+  --cfs-vowel-rest-rgb: 102, 252, 241;
+
+  /* Radii & Spacing */
+  --cfs-radius-xs: 4px;
+  --cfs-radius-sm: 8px;
+  --cfs-radius-md: 12px;
+  --cfs-radius-lg: 16px;
+  --cfs-radius-pill: 999px;
+
+  --cfs-gap-xs: 4px;
+  --cfs-gap-sm: 8px;
+  --cfs-gap-md: 12px;
+  --cfs-gap-lg: 16px;
+
+  /* Layout Dimensions */
+  --cfs-topbar-h: 56px;
+  --cfs-dock-h: 142px;
+  --cfs-left-w: 300px;
+  --cfs-right-w: 320px;
+
+  /* Z-index layers */
+  --cfs-z-base: 1;
+  --cfs-z-hud: 10;
+  --cfs-z-drawer: 40;
+  --cfs-z-overlay: 100;
+
+  /* Motion */
+  --cfs-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cfs-dur-fast: 140ms;
+  --cfs-dur-med: 240ms;
+}

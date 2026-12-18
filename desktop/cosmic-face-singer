@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
+DIST_DIR="${PROJECT_ROOT}/dist"
+
+if [[ ! -d "${DIST_DIR}" ]]; then
+  echo "ERROR: dist/ not found. Run ./desktop/build_desktop.sh first." >&2
+  exit 1
+fi
+
+if [[ "${1:-}" == "--check" ]]; then
+  test -f "${DIST_DIR}/index.html" || { echo "ERROR: dist/index.html missing" >&2; exit 1; }
+  test -f "${DIST_DIR}/wasm/chimera.wasm" || { echo "ERROR: dist/wasm/chimera.wasm missing" >&2; exit 1; }
+  echo "OK: Cosmic Face Singer desktop bundle verified (${DIST_DIR})"
+  exit 0
+fi
+
+# Pick a free local port
+PORT="$(python3 - <<'PY'
+import socket
+s = socket.socket()
+s.bind(("127.0.0.1", 0))
+print(s.getsockname()[1])
+s.close()
+PY
+)"
+
+URL="http://127.0.0.1:${PORT}/"
+
+python3 - <<PY &
+import functools
+import http.server
+import os
+import socketserver
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".wasm": "application/wasm",
+        ".js": "application/javascript",
+        ".mjs": "application/javascript",
+        ".css": "text/css",
+        ".json": "application/json",
+    }
+    def log_message(self, format, *args):
+        pass
+
+handler = functools.partial(Handler, directory="${DIST_DIR}")
+socketserver.TCPServer.allow_reuse_address = True
+with socketserver.TCPServer(("127.0.0.1", ${PORT}), handler) as httpd:
+    httpd.serve_forever()
+PY
+SERVER_PID=$!
+
+cleanup() {
+  if kill -0 "${SERVER_PID}" 2>/dev/null; then
+    kill "${SERVER_PID}" 2>/dev/null || true
+    wait "${SERVER_PID}" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+# Wait briefly until the HTTP server accepts connections
+for _ in $(seq 1 30); do
+  if python3 -c "import urllib.request; urllib.request.urlopen('${URL}', timeout=0.5)" >/dev/null 2>&1; then
+    break
+  fi
+  sleep 0.1
+done
+
+echo "Cosmic Face Singer running at ${URL}"
+
+if command -v chromium >/dev/null 2>&1; then
+  chromium --app="${URL}" --window-size=1440,900
+elif command -v chromium-browser >/dev/null 2>&1; then
+  chromium-browser --app="${URL}" --window-size=1440,900
+elif command -v google-chrome >/dev/null 2>&1; then
+  google-chrome --app="${URL}" --window-size=1440,900
+elif command -v xdg-open >/dev/null 2>&1; then
+  xdg-open "${URL}"
+  echo "Press Ctrl+C to stop the server."
+  wait "${SERVER_PID}"
+else
+  echo "Open ${URL} in your browser. Press Ctrl+C to stop."
+  wait "${SERVER_PID}"
+fi

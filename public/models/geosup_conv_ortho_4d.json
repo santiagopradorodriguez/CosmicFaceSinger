@@ -1,0 +1,179 @@
+{
+  "version": "1.0.0",
+  "modelName": "campeon_geosup_conv_ortho_4d",
+  "featureVersion": 3,
+  "latentDim": 4,
+  "nChannels": 6,
+  "targetLen": 25,
+  "kIso": 16,
+  "nAnchor": 690,
+  "featDim": 529,
+  "isoDim": 10,
+  "uBajo": 4.2,
+  "uAlto": 9.2,
+  "vowels": [
+    "A",
+    "E",
+    "I",
+    "O",
+    "U"
+  ],
+  "clusterToVocal": {
+    "0": 0,
+    "1": 1,
+    "2": 2,
+    "3": 3,
+    "4": 4
+  },
+  "baselineStats": {
+    "base_ap": 1.2147991736010098,
+    "base_com": 51.814551635547495,
+    "base_mej": 23.70503745777159,
+    "base_mal": 47.25792234892808,
+    "base_mas": 34.228787162687894,
+    "escala": 0.7285012285012286
+  },
+  "canonRestDistMm": [
+    52.06666667,
+    52.06666667,
+    52.06666667,
+    24.02434085,
+    47.91229808,
+    34.64579414
+  ],
+  "deadbandRatioCanales": [
+    0.014,
+    0.011,
+    0.007,
+    0.011,
+    0.01,
+    0.011
+  ],
+  "sScales": [
+    0.8333333333333334,
+    0.36666666666666664,
+    0.24000000000000002,
+    0.12000000000000001,
+    0.12000000000000001,
+    0.14666666666666667
+  ],
+  "sWeights": [
+    1.0,
+    1.15,
+    2.25,
+    0.3,
+    0.3,
+    0.3
+  ],
+  "shiftHybridMs": 70.934,
+  "shiftCentroidMs": 64.474,
+  "shiftCfd55Ms": 268.499,
+  "shiftOnsetMs": 416.499,
+  "weightsFile": "geosup_conv_ortho_4d.bin",
+  "weightsBytes": 2400800,
+  "tensors": {
+    "X_anchor": {
+      "offset": 0,
+      "length": 103500,
+      "shape": [
+        690,
+        150
+      ],
+      "dtype": "float32"
+    },
+    "D_geo": {
+      "offset": 414000,
+      "length": 476100,
+      "shape": [
+        690,
+        690
+      ],
+      "dtype": "float32"
+    },
+    "col_RowMean": {
+      "offset": 2318400,
+      "length": 690,
+      "shape": [
+        690
+      ],
+      "dtype": "float64"
+    },
+    "grand_mean": {
+      "offset": 2323920,
+      "length": 1,
+      "shape": [
+        1
+      ],
+      "dtype": "float64"
+    },
+    "proj_vecs": {
+      "offset": 2323928,
+      "length": 6900,
+      "shape": [
+        690,
+        10
+      ],
+      "dtype": "float64"
+    },
+    "ch_mean": {
+      "offset": 2379128,
+      "length": 6,
+      "shape": [
+        6
+      ],
+      "dtype": "float64"
+    },
+    "ch_std": {
+      "offset": 2379176,
+      "length": 6,
+      "shape": [
+        6
+      ],
+      "dtype": "float64"
+    },
+    "mu": {
+      "offset": 2379224,
+      "length": 529,
+      "shape": [
+        529
+      ],
+      "dtype": "float64"
+    },
+    "W_enc": {
+      "offset": 2383456,
+      "length": 2116,
+      "shape": [
+        529,
+        4
+      ],
+      "dtype": "float64"
+    },
+    "gmm_means": {
+      "offset": 2400384,
+      "length": 20,
+      "shape": [
+        5,
+        4
+      ],
+      "dtype": "float64"
+    },
+    "inv_pooled_cov": {
+      "offset": 2400544,
+      "length": 16,
+      "shape": [
+        4,
+        4
+      ],
+      "dtype": "float64"
+    },
+    "pooled_cov": {
+      "offset": 2400672,
+      "length": 16,
+      "shape": [
+        4,
+        4
+      ],
+      "dtype": "float64"
+    }
+  }
+}
