@@ -40,7 +40,7 @@ const MEDIAPIPE_WASM_CDN =
 const FACE_LANDMARKER_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
-const MOBILE_DETECT_INTERVAL_MS = 45;
+const MOBILE_DETECT_INTERVAL_MS = 28;
 
 export function isMobileUserAgent(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -69,10 +69,11 @@ export class WebcamFaceTracker {
   private activeWasmSources: string[] = [MEDIAPIPE_WASM_CDN];
   private isMobile = false;
 
-  private readonly oneEuro2d = new OneEuroLandmarkFilter3D({ fMin: 0.85, beta: 0.055, fD: 1.0 });
-  private readonly oneEuro3d = new OneEuroLandmarkFilter3D({ fMin: 0.85, beta: 0.055, fD: 1.0 });
+  private readonly oneEuro2d = new OneEuroLandmarkFilter3D({ fMin: 1.8, beta: 0.14, fD: 1.2 });
+  private readonly oneEuro3d = new OneEuroLandmarkFilter3D({ fMin: 1.8, beta: 0.14, fD: 1.2 });
   private readonly procrustes = new ProcrustesKabschHeadFrame();
-  public readonly channelExtractor = new FacialChannelExtractor(28);
+  public readonly channelExtractor = new FacialChannelExtractor(12);
+  private lastFaceSeenMs = 0;
 
   public isActive(): boolean {
     return this.running && this.landmarker !== null && this.videoEl !== null;
@@ -189,8 +190,8 @@ export class WebcamFaceTracker {
       try {
         this.stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            width: { ideal: this.isMobile ? 480 : 640 },
-            height: { ideal: this.isMobile ? 360 : 480 },
+            width: { ideal: this.isMobile ? 320 : 640 },
+            height: { ideal: this.isMobile ? 240 : 480 },
             facingMode: 'user',
           },
           audio: false,
@@ -219,7 +220,7 @@ export class WebcamFaceTracker {
     }
     this.videoEl = videoElement;
 
-    const delegateOrder: Array<'GPU' | 'CPU'> = this.isMobile ? ['CPU'] : ['GPU', 'CPU'];
+    const delegateOrder: Array<'GPU' | 'CPU'> = ['GPU', 'CPU'];
     try {
       this.landmarker = await this.createLandmarkerWithSources(
         this.activeWasmSources,
@@ -237,6 +238,7 @@ export class WebcamFaceTracker {
     this.lastVideoTime = -1;
     this.lastFrameMs = 0;
     this.lastDetectTsMs = 0;
+    this.lastFaceSeenMs = 0;
     this.fpsEma = 0;
     this.running = true;
   }
@@ -307,6 +309,12 @@ export class WebcamFaceTracker {
     }
 
     const tSec = tsMs / 1000.0;
+    // Reset adaptive filters if the face was lost for > 300 ms so landmarks snap back instantly
+    if (this.lastFaceSeenMs > 0 && tsMs - this.lastFaceSeenMs > 300) {
+      this.oneEuro2d.reset();
+      this.oneEuro3d.reset();
+    }
+    this.lastFaceSeenMs = tsMs;
     const raw2d: Array<[number, number]> = face.map((lm) => [lm.x * w, lm.y * h]);
     const raw3d: Array<[number, number, number]> = face.map((lm) => [lm.x, lm.y, lm.z]);
 

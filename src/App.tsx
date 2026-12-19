@@ -240,8 +240,8 @@ export const App: React.FC = () => {
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
           video: {
-            width: { ideal: isMobile ? 480 : 640 },
-            height: { ideal: isMobile ? 360 : 480 },
+            width: { ideal: isMobile ? 320 : 640 },
+            height: { ideal: isMobile ? 240 : 480 },
             facingMode: 'user',
           },
           audio: false,

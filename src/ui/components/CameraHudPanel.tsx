@@ -20,6 +20,9 @@ const BONY_ANCHOR_INDICES = new Set([1, 4, 6, 168, 10, 33, 133, 362, 263]);
 const MOUTH_OUTER_INDICES = [
   61, 146, 91, 181, 84, 17, 314, 405, 321, 375, 291, 409, 270, 269, 267, 0, 37, 39, 40, 185, 61,
 ];
+const MOUTH_INNER_INDICES = [
+  78, 95, 88, 178, 87, 14, 317, 402, 318, 324, 308, 415, 310, 311, 312, 13, 82, 81, 80, 191, 78,
+];
 
 const CHANNEL_LABELS = ['CH0', 'CH1', 'CH2', 'CH3', 'CH4', 'CH5'];
 
@@ -54,50 +57,71 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    // Sync overlay canvas backing dimensions with live video aspect ratio
-    // so portrait mobile streams never stretch landmarks.
-    const videoEl = videoRef.current;
-    if (
-      sourceMode === 'webcam' &&
-      videoEl &&
-      videoEl.videoWidth > 0 &&
-      videoEl.videoHeight > 0
-    ) {
-      if (canvas.width !== videoEl.videoWidth || canvas.height !== videoEl.videoHeight) {
-        canvas.width = videoEl.videoWidth;
-        canvas.height = videoEl.videoHeight;
-      }
-    } else if (canvas.width !== 320 || canvas.height !== 240) {
-      canvas.width = 320;
-      canvas.height = 240;
+    // Match overlay canvas backing buffer to its rendered CSS viewport (HiDPI)
+    // so landmarks can be projected pixel-for-pixel onto object-fit: cover video.
+    const rect = canvas.getBoundingClientRect();
+    const cw = Math.max(1, rect.width || 320);
+    const ch = Math.max(1, rect.height || 240);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const targetW = Math.round(cw * dpr);
+    const targetH = Math.round(ch * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
 
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, cw, ch);
 
     if (sourceMode === 'webcam' && frame.landmarks2d && frame.landmarks2d.length > 0) {
+      const videoEl = videoRef.current;
+      const vw = videoEl && videoEl.videoWidth > 0 ? videoEl.videoWidth : cw;
+      const vh = videoEl && videoEl.videoHeight > 0 ? videoEl.videoHeight : ch;
+
+      // Exact object-fit: cover projection from video space into CSS viewport
+      const scale = Math.max(cw / vw, ch / vh);
+      const offsetX = (cw - vw * scale) / 2;
+      const offsetY = (ch - vh * scale) / 2;
+      const projectX = (nx: number) => offsetX + nx * vw * scale;
+      const projectY = (ny: number) => offsetY + ny * vh * scale;
+
       // Draw subtle cyber reticle
       ctx.strokeStyle = 'rgba(102, 252, 241, 0.22)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(w / 2, 10);
-      ctx.lineTo(w / 2, h - 10);
-      ctx.moveTo(10, h / 2);
-      ctx.lineTo(w - 10, h / 2);
+      ctx.moveTo(cw / 2, 10);
+      ctx.lineTo(cw / 2, ch - 10);
+      ctx.moveTo(10, ch / 2);
+      ctx.lineTo(cw - 10, ch / 2);
       ctx.stroke();
 
-      // Draw mouth contour
       const pts = frame.landmarks2d;
-      if (pts.length > 409) {
-        ctx.strokeStyle = VOWEL_COLORS[frame.topVowel] || '#66FCF1';
+      const vowelColor = VOWEL_COLORS[frame.topVowel] || '#66FCF1';
+
+      // Draw outer & inner mouth contours
+      if (pts.length > 415) {
+        ctx.strokeStyle = vowelColor;
         ctx.lineWidth = 2;
+        ctx.lineJoin = 'round';
         ctx.beginPath();
         MOUTH_OUTER_INDICES.forEach((idx, i) => {
           const p = pts[idx];
           if (!p) return;
-          const x = p[0] * w;
-          const y = p[1] * h;
+          const x = projectX(p[0]);
+          const y = projectY(p[1]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = 'rgba(235, 244, 255, 0.65)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        MOUTH_INNER_INDICES.forEach((idx, i) => {
+          const p = pts[idx];
+          if (!p) return;
+          const x = projectX(p[0]);
+          const y = projectY(p[1]);
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         });
@@ -109,20 +133,20 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
         const p = pts[i];
         if (!p) continue;
         const isAnchor = BONY_ANCHOR_INDICES.has(i);
-        ctx.fillStyle = isAnchor ? '#66FCF1' : 'rgba(156, 176, 209, 0.32)';
+        ctx.fillStyle = isAnchor ? '#66FCF1' : 'rgba(156, 176, 209, 0.36)';
         const r = isAnchor ? 2.6 : 1.1;
         ctx.beginPath();
-        ctx.arc(p[0] * w, p[1] * h, r, 0, Math.PI * 2);
+        ctx.arc(projectX(p[0]), projectY(p[1]), r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // Guarantee all bony anchors are rendered
+      // Guarantee all bony anchors are rendered crisply
+      ctx.fillStyle = '#66FCF1';
       BONY_ANCHOR_INDICES.forEach((idx) => {
         const p = pts[idx];
         if (!p) return;
-        ctx.fillStyle = '#66FCF1';
         ctx.beginPath();
-        ctx.arc(p[0] * w, p[1] * h, 2.8, 0, Math.PI * 2);
+        ctx.arc(projectX(p[0]), projectY(p[1]), 2.8, 0, Math.PI * 2);
         ctx.fill();
       });
       return;
@@ -130,13 +154,13 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
 
     // Simulator HUD visualization
     if (sourceMode === 'simulator') {
-      const cx = w / 2;
-      const cy = h / 2;
+      const cx = cw / 2;
+      const cy = ch / 2;
       const color = VOWEL_COLORS[frame.topVowel] || '#66FCF1';
       ctx.strokeStyle = 'rgba(102, 252, 241, 0.18)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, Math.min(w, h) * 0.34, 0, Math.PI * 2);
+      ctx.arc(cx, cy, Math.min(cw, ch) * 0.34, 0, Math.PI * 2);
       ctx.stroke();
 
       // Stylized cyber face wireframe reacting to jawOpen / lipRoundness / smileWidth
@@ -211,7 +235,11 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
             muted
             style={{ opacity: sourceMode === 'webcam' ? 0.72 : 0 }}
           />
-          <canvas ref={overlayRef} className="cfs-cam-overlay" width={320} height={240} />
+          <canvas
+            ref={overlayRef}
+            className="cfs-cam-overlay"
+            style={{ objectFit: 'fill', transform: 'scaleX(-1)' }}
+          />
 
           <div
             style={{
@@ -221,12 +249,16 @@ export const CameraHudPanel: React.FC<CameraHudPanelProps> = ({
               right: 6,
               display: 'flex',
               justifyContent: 'space-between',
+              gap: 4,
               pointerEvents: 'none',
             }}
           >
             <span className={`cfs-badge ${frame.isArticulating ? 'cfs-badge-ok' : ''}`}>
               {frame.topVowel} {Math.round(frame.confidence * 100)}%
             </span>
+            {sourceMode === 'webcam' && frame.detected && !frame.calibrated && (
+              <span className="cfs-badge cfs-badge-warn">CALIBRANDO...</span>
+            )}
             <span className="cfs-badge cfs-mono">{Math.round(frame.fps)} FPS</span>
           </div>
 

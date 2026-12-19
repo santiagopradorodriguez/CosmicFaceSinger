@@ -303,10 +303,27 @@ export class FacialChannelExtractor {
       };
     }
 
+    // Gently adapt baseline when clearly at rest so slow camera-distance / head-tilt drift
+    // does not cause stuck phantom CH2 / /U/ activations.
+    if (
+      this.distEma.apMm <= this.baseline.base_ap + 1.8 &&
+      Math.abs(this.distEma.comMm - this.baseline.base_com) <= 2.2
+    ) {
+      this.baseline.base_ap = 0.985 * this.baseline.base_ap + 0.015 * this.distEma.apMm;
+      this.baseline.base_com = 0.985 * this.baseline.base_com + 0.015 * this.distEma.comMm;
+      this.baseline.base_mej = 0.985 * this.baseline.base_mej + 0.015 * this.distEma.mejMm;
+      this.baseline.base_mal = 0.985 * this.baseline.base_mal + 0.015 * this.distEma.malMm;
+      this.baseline.base_mas = 0.985 * this.baseline.base_mas + 0.015 * this.distEma.masMm;
+    }
+
+    // Dampen noisy monocular 3D lip protrusion with a 1.2 mm noise floor
+    const rawProt = options?.protrusionLabialMm ?? 0;
+    const dampedProt = rawProt > 1.2 ? rawProt - 1.2 : 0;
+
     const cRaw = computeRelativeInvariantChannels(this.distEma, this.baseline, {
       applyDeadband: true,
       returnCanonicalMm: true,
-      protrusionLabialMm: options?.protrusionLabialMm ?? null,
+      protrusionLabialMm: dampedProt,
     });
 
     for (let i = 0; i < 6; i++) {

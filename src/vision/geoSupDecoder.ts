@@ -201,10 +201,14 @@ export class GeoSupDecoder {
   // Continuous streaming ring buffer (6 x 25)
   private readonly ringBuf: Float64Array;
   private ringFilled = false;
+  private streamActive = false;
   private streamProbsEma: [number, number, number, number, number] = [0.2, 0.2, 0.2, 0.2, 0.2];
   private streamLatentEma: [number, number, number, number] = [0, 0, 0, 0];
   private streamAlpha = 0.42;
   private ringLastPushMs = 0;
+
+  // Reusable scratch buffers for peak alignment (zero per-frame alloc)
+  private readonly alignSiBuf: Float64Array;
 
   constructor(meta: GeoSupModelMetadata, weightsBuffer: ArrayBuffer) {
     this.meta = meta;
@@ -251,6 +255,7 @@ export class GeoSupDecoder {
     this.dGeoQBuf = new Float64Array(this.nAnchor);
     this.bQBuf = new Float64Array(this.nAnchor);
     this.ringBuf = new Float64Array(size);
+    this.alignSiBuf = new Float64Array(this.targetLen);
   }
 
   /**
@@ -302,6 +307,7 @@ export class GeoSupDecoder {
   public resetStream(): void {
     this.ringBuf.fill(0);
     this.ringFilled = false;
+    this.streamActive = false;
     this.streamProbsEma = [0.2, 0.2, 0.2, 0.2, 0.2];
     this.streamLatentEma = [0, 0, 0, 0];
     this.ringLastPushMs = 0;
@@ -316,7 +322,7 @@ export class GeoSupDecoder {
 
     let pkVal = 0.0;
     let iPk = 0;
-    const si = new Float64Array(T);
+    const si = this.alignSiBuf;
     for (let t = 0; t < T; t++) {
       let sumSq = 0.0;
       for (let c = 0; c < C; c++) {
@@ -765,7 +771,14 @@ export class GeoSupDecoder {
 
     const raw = this.encodeAndPredictWindow(this.ringBuf, true);
     const curS = computeWeightedKinematicNormS(channels6, this.sScales, this.sWeights);
-    const active = curS >= 2.6 || raw.isArticulating;
+    // Schmitt-trigger hysteresis matching Nandu's u_bajo = 4.2 to eliminate rest flicker:
+    // activate at >= 4.0 (or window above gate), hold while >= 2.8, release below 2.8.
+    if (this.streamActive) {
+      this.streamActive = curS >= 2.8 || raw.isArticulating;
+    } else {
+      this.streamActive = curS >= 4.0 || raw.isArticulating;
+    }
+    const active = this.streamActive;
 
     // Exponential smoothing for buttery vocal morphing
     const a = active ? smoothingAlpha : 0.25;
